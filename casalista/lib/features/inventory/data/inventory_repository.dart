@@ -1,5 +1,3 @@
-import 'package:sqflite/sqflite.dart';
-
 import '../../../core/database/database_helper.dart';
 
 class InventoryRepository {
@@ -9,14 +7,20 @@ class InventoryRepository {
   Future<List<Map<String, dynamic>>> getCategories() async {
     final db = await _databaseHelper.database;
 
-    return await db.query(
-      'categories',
-      orderBy: 'name ASC',
-    );
+    return await db.query('categories', orderBy: 'name ASC');
   }
 
   // Registrar un producto y su existencia inicial
-  Future<int> addProduct({
+  Future<List<String>> locations() async {
+    final db = await _databaseHelper.database;
+    return (await db.query(
+      'storage_locations',
+      orderBy: 'name',
+    )).map((r) => r['name'] as String).toList();
+  }
+
+  Future<int> saveProduct({
+    Map<String, dynamic>? existing,
     required String name,
     required int categoryId,
     required String unit,
@@ -28,6 +32,35 @@ class InventoryRepository {
     final db = await _databaseHelper.database;
 
     return await db.transaction((txn) async {
+      if (existing != null) {
+        final id = existing['product_id'] as int;
+        await txn.update(
+          'products',
+          {
+            'name': name.trim(),
+            'category_id': categoryId,
+            'default_unit': unit,
+          },
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        final count = await txn.update(
+          'inventory_items',
+          {
+            'quantity': quantity,
+            'unit': unit,
+            'location': location,
+            'expiry_date': expiryDate?.toIso8601String(),
+            'purchase_unit_price': purchaseUnitPrice,
+          },
+          where: 'id=? AND product_id=?',
+          whereArgs: [existing['inventory_id'], id],
+        );
+        if (count != 1) {
+          throw StateError('Lote no disponible');
+        }
+        return id;
+      }
       final productId = await txn.insert('products', {
         'name': name.trim(),
         'category_id': categoryId,
@@ -79,39 +112,28 @@ class InventoryRepository {
     ''');
   }
 
-  // Actualizar una existencia
-  Future<int> updateInventoryItem({
-    required int inventoryId,
-    required double quantity,
-    required String unit,
-    required String location,
-    DateTime? expiryDate,
-    int? purchaseUnitPrice,
-  }) async {
+  Future<void> consume(int id, num current, num quantity) async {
+    final left = afterConsumption(current, quantity);
     final db = await _databaseHelper.database;
-
-    return await db.update(
-      'inventory_items',
-      {
-        'quantity': quantity,
-        'unit': unit,
-        'location': location,
-        'expiry_date': expiryDate?.toIso8601String(),
-        'purchase_unit_price': purchaseUnitPrice,
-      },
-      where: 'id = ?',
-      whereArgs: [inventoryId],
-    );
+    const where = 'id=? AND quantity=?';
+    final args = [id, current];
+    final changed = left == 0
+        ? await db.delete('inventory_items', where: where, whereArgs: args)
+        : await db.update(
+            'inventory_items',
+            {'quantity': left},
+            where: where,
+            whereArgs: args,
+          );
+    if (changed != 1) {
+      throw StateError('El lote cambió');
+    }
   }
+}
 
-  // Eliminar una existencia
-  Future<int> deleteInventoryItem(int inventoryId) async {
-    final db = await _databaseHelper.database;
-
-    return await db.delete(
-      'inventory_items',
-      where: 'id = ?',
-      whereArgs: [inventoryId],
-    );
+double afterConsumption(num current, num quantity) {
+  if (!quantity.isFinite || quantity <= 0 || quantity > current) {
+    throw ArgumentError('Cantidad inválida');
   }
+  return double.parse((current - quantity).toStringAsPrecision(15));
 }

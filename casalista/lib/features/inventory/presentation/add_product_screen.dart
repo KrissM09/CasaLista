@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/inventory_repository.dart';
 
 class AddProductScreen extends StatefulWidget {
-  const AddProductScreen({super.key});
+  final Map<String, dynamic>? existing;
+  const AddProductScreen({super.key, this.existing});
 
   @override
   State<AddProductScreen> createState() => _AddProductScreenState();
@@ -35,24 +36,27 @@ class _AddProductScreenState extends State<AddProductScreen> {
     'litros',
   ];
 
-  final List<String> _locations = [
-    'Nevera',
-    'Congelador',
-    'Despensa',
-    'Frutero / Exterior',
-    'Baño',
-    'Lavandería',
-    'Otros',
-  ];
+  List<String> _locations = [];
 
   @override
   void initState() {
     super.initState();
+    final i = widget.existing;
+    if (i != null) {
+      _nameController.text = i['name'];
+      _quantityController.text = i['quantity'].toString();
+      _priceController.text = i['purchase_unit_price']?.toString() ?? '';
+      _selectedCategory = i['category_id'];
+      _selectedUnit = i['unit'];
+      _selectedLocation = i['location'];
+      _expiryDate = DateTime.tryParse(i['expiry_date'] ?? '');
+    }
     _loadCategories();
   }
 
   Future<void> _loadCategories() async {
     try {
+      _locations = await _repository.locations();
       final categories = await _repository.getCategories();
 
       if (!mounted) return;
@@ -78,20 +82,20 @@ class _AddProductScreenState extends State<AddProductScreen> {
     final selectedDate = await showDatePicker(
       context: context,
       initialDate: _expiryDate ?? today,
-      firstDate: DateTime(today.year, today.month, today.day),
+      firstDate: DateTime(1900),
       lastDate: DateTime(today.year + 10),
       helpText: 'Selecciona el vencimiento',
       cancelText: 'Cancelar',
       confirmText: 'Aceptar',
     );
 
-    if (selectedDate != null) {
+    if (mounted && selectedDate != null) {
       setState(() => _expiryDate = selectedDate);
     }
   }
 
   Future<void> _saveProduct() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_saving || !_formKey.currentState!.validate()) return;
 
     if (_selectedCategory == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -103,7 +107,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     setState(() => _saving = true);
 
     try {
-      await _repository.addProduct(
+      await _repository.saveProduct(
+        existing: widget.existing,
         name: _nameController.text.trim(),
         categoryId: _selectedCategory!,
         unit: _selectedUnit,
@@ -121,7 +126,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Producto registrado correctamente.'),
+          content: Text('Producto guardado.'),
           backgroundColor: Colors.green,
         ),
       );
@@ -156,7 +161,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Añadir producto')),
+      appBar: AppBar(
+        title: Text(
+          widget.existing == null ? 'Añadir producto' : 'Editar lote',
+        ),
+      ),
       body: _loadingCategories
           ? const Center(child: CircularProgressIndicator())
           : _categories.isEmpty
@@ -174,7 +183,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Registra lo que tienes actualmente en tu hogar.',
+                    widget.existing == null
+                        ? 'Registra lo que tienes actualmente en tu hogar.'
+                        : 'El nombre y la categoría se aplican a todo el producto. La cantidad y el precio solo cambian en este lote. Los pagos se conservan.',
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
@@ -202,6 +213,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   const Text('Categoría'),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: _selectedCategory,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.category_outlined),
@@ -240,7 +252,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               (value ?? '').trim().replaceAll(',', '.'),
                             );
 
-                            if (quantity == null || quantity <= 0) {
+                            if (quantity == null ||
+                                !quantity.isFinite ||
+                                quantity <= 0) {
                               return 'Ingresa una cantidad válida.';
                             }
                             return null;
@@ -250,6 +264,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: _selectedUnit,
                           decoration: const InputDecoration(
                             labelText: 'Unidad',
@@ -278,6 +293,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   const Text('Ubicación'),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _selectedLocation,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.location_on_outlined),

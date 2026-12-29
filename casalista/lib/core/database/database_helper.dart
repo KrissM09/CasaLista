@@ -1,3 +1,5 @@
+import 'migrations.dart';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as path;
 
@@ -19,14 +21,12 @@ class DatabaseHelper {
 
   Future<Database> _initDatabase() async {
     final databasesPath = await getDatabasesPath();
-    final databasePath = path.join(
-      databasesPath,
-      'casalista.db',
-    );
+    final databasePath = path.join(databasesPath, 'casalista.db');
 
     return await openDatabase(
       databasePath,
-      version: 1,
+      version: 4,
+      onUpgrade: upgradeHousehold,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -34,10 +34,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> _createDatabase(
-    Database db,
-    int version,
-  ) async {
+  Future<void> _createDatabase(Database db, int version) async {
     // Tabla de categorías
     await db.execute('''
       CREATE TABLE categories (
@@ -102,18 +99,17 @@ class DatabaseHelper {
     final categories = [
       'Frutas y verduras',
       'Carnes y pescados',
-      'Lácteos y huevos',
-      'Granos y despensa',
-      'Aseo y limpieza',
+      'Lácteos',
+      'Despensa y granos',
+      'Limpieza y hogar',
       'Otros',
     ];
 
     for (final category in categories) {
-      batch.insert('categories', {
-        'name': category,
-      });
+      batch.insert('categories', {'name': category});
     }
 
     await batch.commit(noResult: true);
+    await upgradeHousehold(db, 1, version);
   }
 }

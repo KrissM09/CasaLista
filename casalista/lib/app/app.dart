@@ -1,35 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/app_theme.dart';
-import '../features/home/presentation/home_screen.dart';
+import '../core/database/household.dart';
+import 'router.dart';
 
-class CasaListaApp extends StatefulWidget {
+class CasaListaApp extends ConsumerWidget {
   const CasaListaApp({super.key});
-
   @override
-  State<CasaListaApp> createState() => _CasaListaAppState();
-}
-
-class _CasaListaAppState extends State<CasaListaApp> {
-  ThemeMode _themeMode = ThemeMode.light;
-
-  void toggleTheme() {
-    setState(() {
-      _themeMode = _themeMode == ThemeMode.light
-          ? ThemeMode.dark
-          : ThemeMode.light;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(household).value?.settings['theme'];
+    return MaterialApp.router(
       title: 'CasaLista',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: _themeMode,
-      home: HomeScreen(onThemeToggle: toggleTheme),
+      themeMode:
+          ThemeMode.values.where((m) => m.name == mode).firstOrNull ??
+          ThemeMode.system,
+      routerConfig: ref.watch(routerProvider),
     );
   }
 }
