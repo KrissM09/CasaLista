@@ -1,3 +1,5 @@
+import '../../../core/notifications/alerts.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,6 +27,8 @@ class SettingsScreen extends ConsumerWidget {
           }
         },
       ),
+      heading('Notificaciones'),
+      AlertSwitch(enabled: h.settings['alerts'] == 'on'),
       heading('Apariencia'),
       for (final mode in ThemeMode.values)
         Card(
